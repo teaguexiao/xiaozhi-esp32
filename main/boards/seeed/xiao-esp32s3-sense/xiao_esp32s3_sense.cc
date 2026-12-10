@@ -19,9 +19,15 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <mutex>
 #include <string>
+#include <vector>
 
 #define TAG "XiaoEsp32S3Sense"
+
+#define XIAO_SENSE_SPK_DSP                                                                  \
+    (CONFIG_SEEED_XIAO_SENSE_SPK_DB_VOLUME || CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB > 0 || \
+     CONFIG_SEEED_XIAO_SENSE_SPK_LEVEL_LOG)
 
 namespace {
 
@@ -45,6 +51,16 @@ public:
           mic_gain_(std::pow(10.0f, CONFIG_SEEED_XIAO_SENSE_MIC_GAIN_DB / 20.0f)) {
         // Used until the user changes the volume (then restored from NVS)
         output_volume_ = AUDIO_DEFAULT_OUTPUT_VOLUME;
+#if XIAO_SENSE_SPK_DSP
+        limiter_release_ = 1.0f - std::exp(-1.0f / (0.08f * output_sample_rate));
+        ESP_LOGI(TAG, "Speaker: %s volume, +%d dB gain, limiter -1 dBFS",
+#if CONFIG_SEEED_XIAO_SENSE_SPK_DB_VOLUME
+                 "dB",
+#else
+                 "square-law",
+#endif
+                 CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB);
+#endif
 #if CONFIG_SEEED_XIAO_SENSE_MIC_SLOT_RIGHT
         i2s_pdm_rx_slot_config_t slot_cfg =
             I2S_PDM_RX_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
@@ -66,6 +82,49 @@ public:
         PlayTestTone();
 #endif
     }
+
+#if XIAO_SENSE_SPK_DSP
+    // Volume (dB scale or the stock square law), output gain and a peak limiter
+    // with instant attack and ~80 ms release, so the gain never hard-clips.
+    int Write(const int16_t* data, int samples) override {
+        std::lock_guard<std::mutex> lock(data_if_mutex_);
+        if (static_cast<int>(spk_buffer_.size()) < samples) {
+            spk_buffer_.resize(samples);
+        }
+        const float gain = VolumeGain(output_volume_) * spk_gain_;
+        for (int i = 0; i < samples; i++) {
+            float x = data[i] * (1.0f / 32768.0f);
+            float v = x * gain;
+            float a = std::fabs(v);
+            float target = a > kLimiterCeiling ? kLimiterCeiling / a : 1.0f;
+            if (target < limiter_env_) {
+                limiter_env_ = target;
+            } else {
+                limiter_env_ += (target - limiter_env_) * limiter_release_;
+            }
+            float y = std::clamp(v * limiter_env_, -kLimiterCeiling, kLimiterCeiling);
+            spk_buffer_[i] = static_cast<int32_t>(y * 2147483647.0f);
+#if CONFIG_SEEED_XIAO_SENSE_SPK_LEVEL_LOG
+            spk_in_sum_sq_ += static_cast<double>(x) * x;
+            spk_in_peak_ = std::max(spk_in_peak_, std::fabs(x));
+            spk_out_sum_sq_ += static_cast<double>(y) * y;
+            spk_out_peak_ = std::max(spk_out_peak_, std::fabs(y));
+            spk_min_env_ = std::min(spk_min_env_, limiter_env_);
+#endif
+        }
+#if CONFIG_SEEED_XIAO_SENSE_SPK_LEVEL_LOG
+        spk_samples_ += samples;
+        if (spk_samples_ >= output_sample_rate_) {
+            LogSpeakerLevel(gain);
+        }
+#endif
+        size_t bytes_written;
+        ESP_ERROR_CHECK(i2s_channel_write(tx_handle_, spk_buffer_.data(),
+                                          samples * sizeof(int32_t), &bytes_written,
+                                          portMAX_DELAY));
+        return bytes_written / sizeof(int32_t);
+    }
+#endif
 
     int Read(int16_t* dest, int samples) override {
         samples = NoAudioCodecSimplexPdm::Read(dest, samples);
@@ -112,8 +171,8 @@ private:
         EnableOutput(true);
         for (int volume : kVolumes) {
             output_volume_ = volume;
-            ESP_LOGI(TAG, "Test tone: %d Hz -6 dBFS, %d Hz sample rate, volume %d (%.1f dB)",
-                     kFrequency, output_sample_rate_, volume, 40.0f * std::log10(volume / 100.0f));
+            ESP_LOGI(TAG, "Test tone: %d Hz -6 dBFS, %d Hz sample rate, volume %d", kFrequency,
+                     output_sample_rate_, volume);
             for (int c = 0; c < beep_chunks; c++) {
                 for (int i = 0; i < kChunk; i++) {
                     float t = 2.0f * static_cast<float>(M_PI) * kFrequency * phase /
@@ -135,6 +194,58 @@ private:
 #endif
     float dc_in_ = 0;
     float dc_out_ = 0;
+
+#if XIAO_SENSE_SPK_DSP
+    static constexpr float kLimiterCeiling = 0.891f;  // -1 dBFS
+    float spk_gain_ = std::pow(10.0f, CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB / 20.0f);
+    float limiter_env_ = 1.0f;
+    float limiter_release_ = 0;
+    std::vector<int32_t> spk_buffer_;
+
+    static float VolumeGain(int volume) {
+        if (volume <= 0) {
+            return 0;
+        }
+#if CONFIG_SEEED_XIAO_SENSE_SPK_DB_VOLUME
+        // 1..100 maps evenly onto -40..0 dB
+        return std::pow(10.0f, -2.0f * (100 - volume) / 100.0f);
+#else
+        float v = volume / 100.0f;
+        return v * v;
+#endif
+    }
+
+#if CONFIG_SEEED_XIAO_SENSE_SPK_LEVEL_LOG
+    double spk_in_sum_sq_ = 0;
+    double spk_out_sum_sq_ = 0;
+    float spk_in_peak_ = 0;
+    float spk_out_peak_ = 0;
+    float spk_min_env_ = 1.0f;
+    int spk_samples_ = 0;
+
+    static float ToDb(double value) {
+        return value > 0 ? 20.0f * std::log10(static_cast<float>(value)) : -96.0f;
+    }
+
+    // Power assumes a 0 dBFS sine gives about 1.4 W (MAX98357, 9 dB, 5 V, 8 ohm).
+    void LogSpeakerLevel(float gain) {
+        double in_rms = std::sqrt(spk_in_sum_sq_ / spk_samples_);
+        double out_rms = std::sqrt(spk_out_sum_sq_ / spk_samples_);
+        float watts = 1.4f * static_cast<float>(out_rms * out_rms / 0.5);
+        ESP_LOGI(TAG,
+                 "SPK level: in rms %.1f peak %.1f dBFS | vol %d gain %.1f dB | out rms %.1f "
+                 "peak %.1f dBFS | limiter max %.1f dB | ~%.3f W",
+                 ToDb(in_rms), ToDb(spk_in_peak_), output_volume_, ToDb(gain), ToDb(out_rms),
+                 ToDb(spk_out_peak_), ToDb(spk_min_env_), watts);
+        spk_in_sum_sq_ = 0;
+        spk_out_sum_sq_ = 0;
+        spk_in_peak_ = 0;
+        spk_out_peak_ = 0;
+        spk_min_env_ = 1.0f;
+        spk_samples_ = 0;
+    }
+#endif
+#endif
 
 #if CONFIG_SEEED_XIAO_SENSE_MIC_LEVEL_LOG
     double level_sum_sq_ = 0;

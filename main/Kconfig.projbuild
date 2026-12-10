@@ -762,6 +762,36 @@ config SEEED_XIAO_SENSE_SPEAKER_TEST_TONE
         the I2S amplifier at the current output volume, bypassing the server
         and TTS. Boot is delayed by about 7 seconds. Diagnosis only.
 
+config SEEED_XIAO_SENSE_SPK_DB_VOLUME
+    bool "XIAO ESP32-S3 Sense: dB volume scale"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default y if SEEED_XIAO_SENSE_AUDIO_BFF
+    default n
+    help
+        Map volume 1-100 evenly onto -40..0 dB, so every step of 10 changes
+        loudness by 4 dB. When disabled, the stock square law is used
+        (volume 50 = -12 dB, 80 = -3.9 dB).
+
+config SEEED_XIAO_SENSE_SPK_GAIN_DB
+    int "XIAO ESP32-S3 Sense: speaker output gain (dB)"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    range 0 12
+    default 6 if SEEED_XIAO_SENSE_AUDIO_BFF
+    default 0
+    help
+        Digital gain applied after the volume, followed by a peak limiter
+        (instant attack, about 80 ms release, -1 dBFS ceiling) so the output
+        never hard-clips. Raises average speech loudness; mind the speaker
+        power rating.
+
+config SEEED_XIAO_SENSE_SPK_LEVEL_LOG
+    bool "XIAO ESP32-S3 Sense: log speaker output level once per second"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        Print input and output RMS/peak dBFS, limiter gain reduction and an
+        estimated speaker power while playing. Debug only.
+
 config SEEED_XIAO_SENSE_WS2812_RING
     bool "XIAO ESP32-S3 Sense: use WS2812 ring on GPIO7 as status LED"
     depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
