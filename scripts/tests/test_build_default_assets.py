@@ -255,6 +255,13 @@ class ConfiguredAssetsTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         BUILD.read_assets_entries(base)
 
+    def test_custom_wake_word_splits_multiple_commands(self):
+        self.assertEqual(
+            BUILD.split_custom_wake_words(" jia wei si; zha  wei si ;;"),
+            ["jia wei si", "zha wei si"],
+        )
+        self.assertEqual(BUILD.split_custom_wake_words("xiao tu dou"), ["xiao tu dou"])
+
     def test_cli_rejects_enabled_wake_word_without_a_selected_model(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1042,7 +1042,9 @@ config CUSTOM_WAKE_WORD
     default "xiao tu dou"
     depends on USE_CUSTOM_WAKE_WORD
     help
-        Custom Wake Word, use pinyin for Chinese, separated by spaces
+        Custom Wake Word, use pinyin for Chinese, separated by spaces.
+        Separate several commands with ';' (for example "jia wei si;zha wei si");
+        each one wakes the device and reports the same display text.
 
 config CUSTOM_WAKE_WORD_DISPLAY
     string "Custom Wake Word Display"

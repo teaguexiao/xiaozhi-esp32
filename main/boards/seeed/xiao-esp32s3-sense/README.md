@@ -49,6 +49,21 @@ python3 scripts/build.py seeed/xiao-esp32s3-sense --name xiao-esp32s3-sense
 idf.py -p /dev/cu.usbmodemXXXX flash monitor
 ```
 
+### Wake word
+
+Wake words are chosen at build time, not in `config.json`. For "Jarvis"
+(ESP-SR WakeNet `wn9_jarvis_tts`, fits the 2 MB assets partition):
+
+```sh
+python3 scripts/build.py seeed/xiao-esp32s3-sense --name xiao-esp32s3-sense \
+    --language zh-CN --wake-word wn9_jarvis_tts
+```
+
+MultiNet pinyin commands (`--wake-word custom --custom-wake-word
+"jia wei si;zha wei si" --custom-wake-word-display 贾维斯`) need a Chinese
+MultiNet model of at least 2.1 MB, which does not fit the 2 MB assets
+partition of `partitions/v2/8m.csv`.
+
 Manual alternative:
 
 ```sh

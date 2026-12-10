@@ -92,7 +92,23 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
         owns_models_ = models_ != nullptr;
 #ifdef CONFIG_CUSTOM_WAKE_WORD
         threshold_ = CONFIG_CUSTOM_WAKE_WORD_THRESHOLD / 100.0f;
-        commands_.push_back({CONFIG_CUSTOM_WAKE_WORD, CONFIG_CUSTOM_WAKE_WORD_DISPLAY, "wake"});
+        // CONFIG_CUSTOM_WAKE_WORD may hold several commands separated by ';'
+        std::string words = CONFIG_CUSTOM_WAKE_WORD;
+        size_t start = 0;
+        while (start <= words.size()) {
+            size_t end = words.find(';', start);
+            if (end == std::string::npos) {
+                end = words.size();
+            }
+            auto word = words.substr(start, end - start);
+            auto first = word.find_first_not_of(' ');
+            if (first != std::string::npos) {
+                auto last = word.find_last_not_of(' ');
+                commands_.push_back(
+                    {word.substr(first, last - first + 1), CONFIG_CUSTOM_WAKE_WORD_DISPLAY, "wake"});
+            }
+            start = end + 1;
+        }
 #endif
     } else {
         models_ = models_list;
@@ -122,7 +138,9 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
     input_buffer_.reserve(multinet_->get_samp_chunksize(multinet_model_data_));
     esp_mn_commands_clear();
     for (int i = 0; i < commands_.size(); i++) {
-        esp_mn_commands_add(i + 1, commands_[i].command.c_str());
+        if (esp_mn_commands_add(i + 1, commands_[i].command.c_str()) != ESP_OK) {
+            ESP_LOGW(TAG, "Failed to add command %d: %s", i + 1, commands_[i].command.c_str());
+        }
     }
     esp_mn_commands_update();
     

@@ -325,6 +325,44 @@ def _board_supports_wake_word(
     return assignments.get("CONFIG_SPIRAM") == "y"
 
 
+_CUSTOM_WAKE_WORD_MULTINET = "CONFIG_SR_MN_CN_MULTINET7_QUANT"
+_CUSTOM_WAKE_WORD_PINYIN = re.compile(r"^[a-z]+(?: [a-z]+)*$")
+
+
+def _kconfig_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _custom_wake_word_sdkconfig_options(
+    words: Optional[str],
+    display: Optional[str],
+    threshold: Optional[int],
+) -> list[str]:
+    """Map --custom-wake-word* arguments to CONFIG_CUSTOM_WAKE_WORD* options."""
+    options: list[str] = []
+    if words is not None:
+        phrases = [" ".join(part.split()).casefold() for part in words.split(";")]
+        phrases = [phrase for phrase in phrases if phrase]
+        if not phrases:
+            raise ValueError("--custom-wake-word must contain at least one command")
+        for phrase in phrases:
+            if not _CUSTOM_WAKE_WORD_PINYIN.fullmatch(phrase):
+                raise ValueError(
+                    f"Invalid custom wake word {phrase!r}: use toneless pinyin "
+                    "syllables separated by spaces, commands separated by ';'"
+                )
+        options.append(f"CONFIG_CUSTOM_WAKE_WORD={_kconfig_string(';'.join(phrases))}")
+    if display is not None:
+        if not display.strip():
+            raise ValueError("--custom-wake-word-display must not be empty")
+        options.append(f"CONFIG_CUSTOM_WAKE_WORD_DISPLAY={_kconfig_string(display.strip())}")
+    if threshold is not None:
+        if not 1 <= threshold <= 99:
+            raise ValueError("--custom-wake-word-threshold must be between 1 and 99")
+        options.append(f"CONFIG_CUSTOM_WAKE_WORD_THRESHOLD={threshold}")
+    return options
+
+
 def _wake_word_sdkconfig_options(
     wake_word: str,
     target: str,
@@ -353,12 +391,23 @@ def _wake_word_sdkconfig_options(
         options.append("CONFIG_WAKE_WORD_DISABLED=y")
         return normalized, options, ["CONFIG_WAKE_WORD_DISABLED"]
 
+    if normalized == "custom":
+        # MultiNet command words (Chinese pinyin) instead of a WakeNet model.
+        if target not in _AFE_WAKE_WORD_TARGETS:
+            raise ValueError(
+                f"Custom (MultiNet) wake words require one of "
+                f"{', '.join(sorted(_AFE_WAKE_WORD_TARGETS))}; {target} is not supported"
+            )
+        symbols = ["CONFIG_USE_CUSTOM_WAKE_WORD", _CUSTOM_WAKE_WORD_MULTINET]
+        options.extend(f"{symbol}=y" for symbol in symbols)
+        return normalized, options, symbols
+
     if target not in _ESP_WAKE_WORD_TARGETS | _AFE_WAKE_WORD_TARGETS:
         raise ValueError(f"Wake-word selection is not supported for target {target}")
     if not _WAKE_WORD_MODEL_PATTERN.fullmatch(normalized):
         raise ValueError(
             f"Invalid wake word {wake_word!r}. Use 'disabled', "
-            "'nihaoxiaozhi', 'hiesp', or an ESP-SR model name such as "
+            "'nihaoxiaozhi', 'hiesp', 'custom', or an ESP-SR model name such as "
             "'wn9_jarvis_tts'."
         )
     if target in _LITE_WAKE_WORD_TARGETS and not normalized.startswith("wn9s_"):
@@ -1551,6 +1600,9 @@ def build_board(
     create_zip: bool = False,
     language: Optional[str] = None,
     wake_word: Optional[str] = None,
+    custom_wake_word: Optional[str] = None,
+    custom_wake_word_display: Optional[str] = None,
+    custom_wake_word_threshold: Optional[int] = None,
     build_options: Optional[dict[str, object]] = None,
     idf_version: tuple[int, int, int] = (6, 0, 0),
 ) -> None:
@@ -1563,6 +1615,7 @@ def build_board(
         create_zip: package merged-binary.bin under releases/ when true
         language: optional locale such as zh-CN; defaults to en-US when omitted
         wake_word: optional model/alias; otherwise selected from language and board support
+        custom_wake_word*: MultiNet commands, display text and threshold for wake_word="custom"
         build_options: optional semantic, board-validated option values
     """
     cfg_path = _BOARDS_DIR / Path(board_type) / config_filename
@@ -1664,6 +1717,14 @@ def build_board(
             )
         user_options.extend(wake_word_options)
         validation_symbols.append((wake_word_symbols, "--wake-word"))
+        custom_wake_word_options = _custom_wake_word_sdkconfig_options(
+            custom_wake_word,
+            custom_wake_word_display,
+            custom_wake_word_threshold,
+        )
+        if custom_wake_word_options and selected_wake_word != "custom":
+            raise ValueError("--custom-wake-word* options require --wake-word custom")
+        user_options.extend(custom_wake_word_options)
 
         # A build entry may carry semantic defaults to preserve an existing
         # board-specific behavior after it moves out of hardcoded C++.
@@ -1814,9 +1875,29 @@ def main(argv: Optional[list[str]] = None) -> None:
         metavar="MODEL",
         help=(
             "Wake-word model (for example wn9_jarvis_tts), "
-            "'nihaoxiaozhi', 'hiesp', or 'disabled'. Defaults to nihaoxiaozhi "
+            "'nihaoxiaozhi', 'hiesp', 'custom' (MultiNet pinyin commands) or "
+            "'disabled'. Defaults to nihaoxiaozhi "
             "for zh-CN/zh-TW and hiesp otherwise; disabled on unsupported boards"
         ),
+    )
+    parser.add_argument(
+        "--custom-wake-word",
+        metavar="PINYIN",
+        help=(
+            "With --wake-word custom: toneless pinyin commands separated by ';', "
+            "for example 'jia wei si;zha wei si'"
+        ),
+    )
+    parser.add_argument(
+        "--custom-wake-word-display",
+        metavar="TEXT",
+        help="With --wake-word custom: wake word text shown and sent to the server",
+    )
+    parser.add_argument(
+        "--custom-wake-word-threshold",
+        metavar="PERCENT",
+        type=int,
+        help="With --wake-word custom: MultiNet threshold 1-99 (smaller is more sensitive)",
     )
     parser.add_argument(
         "--build-options-json",
@@ -1852,6 +1933,9 @@ def main(argv: Optional[list[str]] = None) -> None:
             or args.name
             or args.language
             or args.wake_word
+            or args.custom_wake_word
+            or args.custom_wake_word_display
+            or args.custom_wake_word_threshold is not None
             or args.build_options_json
             or args.zip
             or args.json
@@ -1871,6 +1955,9 @@ def main(argv: Optional[list[str]] = None) -> None:
             or args.name
             or args.language
             or args.wake_word
+            or args.custom_wake_word
+            or args.custom_wake_word_display
+            or args.custom_wake_word_threshold is not None
             or args.build_options_json
             or args.zip
         ):
@@ -1892,6 +1979,9 @@ def main(argv: Optional[list[str]] = None) -> None:
             or args.name
             or args.language
             or args.wake_word
+            or args.custom_wake_word
+            or args.custom_wake_word_display
+            or args.custom_wake_word_threshold is not None
             or args.build_options_json
             or args.zip
         ):
@@ -1920,6 +2010,9 @@ def main(argv: Optional[list[str]] = None) -> None:
             or args.name
             or args.language
             or args.wake_word
+            or args.custom_wake_word
+            or args.custom_wake_word_display
+            or args.custom_wake_word_threshold is not None
             or args.build_options_json
         ):
             parser.error(
@@ -1999,6 +2092,9 @@ def main(argv: Optional[list[str]] = None) -> None:
             create_zip=args.zip,
             language=args.language,
             wake_word=args.wake_word,
+            custom_wake_word=args.custom_wake_word,
+            custom_wake_word_display=args.custom_wake_word_display,
+            custom_wake_word_threshold=args.custom_wake_word_threshold,
             build_options=parsed_build_options,
             idf_version=idf_version,
         )
