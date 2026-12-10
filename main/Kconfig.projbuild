@@ -714,6 +714,33 @@ config RESPEAKER_I2S_CLOCK_PROBE_ONLY
         This diagnostic does not initialize I2S or start the Xiaozhi application.
         Disable it and rebuild to restore normal operation.
 
+config SEEED_XIAO_SENSE_MIC_GAIN_DB
+    int "XIAO ESP32-S3 Sense: PDM microphone software gain (dB)"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    range 0 30
+    default 24
+    help
+        Digital gain applied to the Sense board PDM microphone after DC removal.
+        Samples are saturated, never wrapped. 0 disables the gain. Lower it
+        (for example to 18) if the server never detects the end of speech in
+        a noisy room; raise it if speech is still too quiet.
+
+config SEEED_XIAO_SENSE_MIC_SLOT_RIGHT
+    bool "XIAO ESP32-S3 Sense: read the PDM microphone from the right slot"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        The Sense board microphone outputs on the left slot (measured about
+        7 dB stronger than the right slot). Enable only for diagnosis.
+
+config SEEED_XIAO_SENSE_MIC_LEVEL_LOG
+    bool "XIAO ESP32-S3 Sense: log microphone level once per second"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        Print RMS and peak (dBFS, before and after gain) and clipped samples
+        once per second while the microphone is capturing. Debug only.
+
 config SEEED_XIAO_SENSE_WS2812_RING
     bool "XIAO ESP32-S3 Sense: use WS2812 ring on GPIO7 as status LED"
     depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
