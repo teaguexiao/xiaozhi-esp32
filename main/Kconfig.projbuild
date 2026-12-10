@@ -775,14 +775,26 @@ config SEEED_XIAO_SENSE_SPK_DB_VOLUME
 config SEEED_XIAO_SENSE_SPK_GAIN_DB
     int "XIAO ESP32-S3 Sense: speaker output gain (dB)"
     depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
-    range 0 12
-    default 6 if SEEED_XIAO_SENSE_AUDIO_BFF
+    range 0 18
+    default 12 if SEEED_XIAO_SENSE_AUDIO_BFF
     default 0
     help
-        Digital gain applied after the volume, followed by a peak limiter
-        (instant attack, about 80 ms release, -1 dBFS ceiling) so the output
-        never hard-clips. Raises average speech loudness; mind the speaker
-        power rating.
+        Digital gain applied after the volume and before the compressor
+        (4:1 above -12 dBFS, 2 ms attack, 80 ms release). The compressor is
+        followed by SEEED_XIAO_SENSE_SPK_MAKEUP_DB and a tanh soft clipper
+        that approaches -1 dBFS, so the output never hard-clips.
+
+config SEEED_XIAO_SENSE_SPK_MAKEUP_DB
+    int "XIAO ESP32-S3 Sense: speaker makeup gain after the compressor (dB)"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    range 0 12
+    default 7 if SEEED_XIAO_SENSE_AUDIO_BFF
+    default 0
+    help
+        Sets the average loudness. With server TTS (about -17 dBFS RMS) and
+        +12 dB gain, +7 dB measured about -9 dBFS RMS, roughly 0.35 W average into
+        8 ohm with the BFF; each extra dB adds about 25% power and more soft
+        clipping. Mind the speaker power rating.
 
 config SEEED_XIAO_SENSE_SPK_LEVEL_LOG
     bool "XIAO ESP32-S3 Sense: log speaker output level once per second"

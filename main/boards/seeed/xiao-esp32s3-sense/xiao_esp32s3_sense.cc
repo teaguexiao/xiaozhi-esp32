@@ -52,14 +52,15 @@ public:
         // Used until the user changes the volume (then restored from NVS)
         output_volume_ = AUDIO_DEFAULT_OUTPUT_VOLUME;
 #if XIAO_SENSE_SPK_DSP
-        limiter_release_ = 1.0f - std::exp(-1.0f / (0.08f * output_sample_rate));
-        ESP_LOGI(TAG, "Speaker: %s volume, +%d dB gain, limiter -1 dBFS",
+        comp_attack_ = 1.0f - std::exp(-1.0f / (0.002f * output_sample_rate));
+        comp_release_ = 1.0f - std::exp(-1.0f / (0.08f * output_sample_rate));
+        ESP_LOGI(TAG, "Speaker: %s volume, +%d dB gain, 4:1 above -12 dBFS, +%d dB makeup",
 #if CONFIG_SEEED_XIAO_SENSE_SPK_DB_VOLUME
                  "dB",
 #else
                  "square-law",
 #endif
-                 CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB);
+                 CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB, CONFIG_SEEED_XIAO_SENSE_SPK_MAKEUP_DB);
 #endif
 #if CONFIG_SEEED_XIAO_SENSE_MIC_SLOT_RIGHT
         i2s_pdm_rx_slot_config_t slot_cfg =
@@ -84,8 +85,9 @@ public:
     }
 
 #if XIAO_SENSE_SPK_DSP
-    // Volume (dB scale or the stock square law), output gain and a peak limiter
-    // with instant attack and ~80 ms release, so the gain never hard-clips.
+    // Volume (dB scale or the stock square law) and output gain, then a 4:1
+    // compressor above -12 dBFS (2 ms attack, 80 ms release), makeup gain and a
+    // tanh soft clipper that approaches -1 dBFS, so the output never hard-clips.
     int Write(const int16_t* data, int samples) override {
         std::lock_guard<std::mutex> lock(data_if_mutex_);
         if (static_cast<int>(spk_buffer_.size()) < samples) {
@@ -96,20 +98,27 @@ public:
             float x = data[i] * (1.0f / 32768.0f);
             float v = x * gain;
             float a = std::fabs(v);
-            float target = a > kLimiterCeiling ? kLimiterCeiling / a : 1.0f;
-            if (target < limiter_env_) {
-                limiter_env_ = target;
-            } else {
-                limiter_env_ += (target - limiter_env_) * limiter_release_;
+            comp_env_ += (a - comp_env_) * (a > comp_env_ ? comp_attack_ : comp_release_);
+            float comp_gain = 1.0f;
+            if (comp_env_ > kCompThreshold) {
+                comp_gain = std::pow(comp_env_ / kCompThreshold, 1.0f / kCompRatio - 1.0f);
             }
-            float y = std::clamp(v * limiter_env_, -kLimiterCeiling, kLimiterCeiling);
+            float z = v * comp_gain * spk_makeup_;
+            float az = std::fabs(z);
+            bool soft_clipped = az > kSoftClipKnee;
+            if (soft_clipped) {
+                constexpr float kRange = kSoftClipCeiling - kSoftClipKnee;
+                az = kSoftClipKnee + kRange * std::tanh((az - kSoftClipKnee) / kRange);
+            }
+            float y = std::copysign(az, z);
             spk_buffer_[i] = static_cast<int32_t>(y * 2147483647.0f);
 #if CONFIG_SEEED_XIAO_SENSE_SPK_LEVEL_LOG
             spk_in_sum_sq_ += static_cast<double>(x) * x;
             spk_in_peak_ = std::max(spk_in_peak_, std::fabs(x));
             spk_out_sum_sq_ += static_cast<double>(y) * y;
             spk_out_peak_ = std::max(spk_out_peak_, std::fabs(y));
-            spk_min_env_ = std::min(spk_min_env_, limiter_env_);
+            spk_min_env_ = std::min(spk_min_env_, comp_gain);
+            spk_soft_clipped_ += soft_clipped ? 1 : 0;
 #endif
         }
 #if CONFIG_SEEED_XIAO_SENSE_SPK_LEVEL_LOG
@@ -196,10 +205,15 @@ private:
     float dc_out_ = 0;
 
 #if XIAO_SENSE_SPK_DSP
-    static constexpr float kLimiterCeiling = 0.891f;  // -1 dBFS
+    static constexpr float kCompThreshold = 0.251f;   // -12 dBFS
+    static constexpr float kCompRatio = 4.0f;
+    static constexpr float kSoftClipKnee = 0.6f;      // -4.4 dBFS, linear below
+    static constexpr float kSoftClipCeiling = 0.891f;  // -1 dBFS
     float spk_gain_ = std::pow(10.0f, CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB / 20.0f);
-    float limiter_env_ = 1.0f;
-    float limiter_release_ = 0;
+    float spk_makeup_ = std::pow(10.0f, CONFIG_SEEED_XIAO_SENSE_SPK_MAKEUP_DB / 20.0f);
+    float comp_env_ = 0;
+    float comp_attack_ = 0;
+    float comp_release_ = 0;
     std::vector<int32_t> spk_buffer_;
 
     static float VolumeGain(int volume) {
@@ -221,6 +235,7 @@ private:
     float spk_in_peak_ = 0;
     float spk_out_peak_ = 0;
     float spk_min_env_ = 1.0f;
+    int spk_soft_clipped_ = 0;
     int spk_samples_ = 0;
 
     static float ToDb(double value) {
@@ -234,14 +249,16 @@ private:
         float watts = 1.4f * static_cast<float>(out_rms * out_rms / 0.5);
         ESP_LOGI(TAG,
                  "SPK level: in rms %.1f peak %.1f dBFS | vol %d gain %.1f dB | out rms %.1f "
-                 "peak %.1f dBFS | limiter max %.1f dB | ~%.3f W",
+                 "peak %.1f dBFS | comp max %.1f dB | soft clip %.1f%% | ~%.3f W",
                  ToDb(in_rms), ToDb(spk_in_peak_), output_volume_, ToDb(gain), ToDb(out_rms),
-                 ToDb(spk_out_peak_), ToDb(spk_min_env_), watts);
+                 ToDb(spk_out_peak_), ToDb(spk_min_env_),
+                 100.0f * spk_soft_clipped_ / spk_samples_, watts);
         spk_in_sum_sq_ = 0;
         spk_out_sum_sq_ = 0;
         spk_in_peak_ = 0;
         spk_out_peak_ = 0;
         spk_min_env_ = 1.0f;
+        spk_soft_clipped_ = 0;
         spk_samples_ = 0;
     }
 #endif
