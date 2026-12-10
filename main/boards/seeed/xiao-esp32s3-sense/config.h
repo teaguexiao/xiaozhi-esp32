@@ -2,6 +2,7 @@
 #define _BOARD_CONFIG_H_
 
 #include <driver/gpio.h>
+#include <sdkconfig.h>
 
 #define AUDIO_INPUT_SAMPLE_RATE  16000
 #define AUDIO_OUTPUT_SAMPLE_RATE 24000
@@ -10,13 +11,24 @@
 #define AUDIO_PDM_MIC_GPIO_CLK  GPIO_NUM_42
 #define AUDIO_PDM_MIC_GPIO_DATA GPIO_NUM_41
 
+#if CONFIG_SEEED_XIAO_SENSE_AUDIO_BFF
+// Adafruit Audio BFF (MAX98357, fixed 9 dB gain, L+R mix), simplex I2S TX
+#define AUDIO_I2S_SPK_GPIO_DOUT GPIO_NUM_2  // A1 / D1
+#define AUDIO_I2S_SPK_GPIO_LRCK GPIO_NUM_3  // A2 / D2
+#define AUDIO_I2S_SPK_GPIO_BCLK GPIO_NUM_4  // A3 / D3
+// GPIO1 (A0) is the BFF microSD CS with a 10k pull-up: no battery sensing
+#define BATTERY_SENSE_ENABLED   0
+// 8 ohm 1 W speaker behind a 9 dB amplifier: cap the output volume
+#define AUDIO_MAX_OUTPUT_VOLUME 70
+#else
 // External MAX98357A amplifier (simplex I2S TX)
 #define AUDIO_I2S_SPK_GPIO_BCLK GPIO_NUM_2  // D1
 #define AUDIO_I2S_SPK_GPIO_LRCK GPIO_NUM_3  // D2
 #define AUDIO_I2S_SPK_GPIO_DOUT GPIO_NUM_4  // D3
-
+#define BATTERY_SENSE_ENABLED   1
 // 1 W speaker on a 250 mAh cell: cap the output volume
 #define AUDIO_MAX_OUTPUT_VOLUME 80
+#endif
 
 #define BOOT_BUTTON_GPIO        GPIO_NUM_0
 #define VOLUME_UP_BUTTON_GPIO   GPIO_NUM_5  // D4
