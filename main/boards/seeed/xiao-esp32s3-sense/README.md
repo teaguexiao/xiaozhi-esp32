@@ -1,0 +1,61 @@
+# Seeed XIAO ESP32S3 Sense
+
+Board type `seeed/xiao-esp32s3-sense` for the XIAO ESP32S3 Sense
+(ESP32-S3R8: 8 MB Octal PSRAM, 8 MB flash) with the Sense expansion board's
+PDM microphone and an external MAX98357A I2S amplifier. Wi-Fi only, no display.
+
+## Wiring
+
+| Function | XIAO pin | GPIO | Notes |
+| --- | --- | --- | --- |
+| PDM mic CLK | (Sense board) | 42 | onboard, no wiring |
+| PDM mic DATA | (Sense board) | 41 | onboard, no wiring |
+| MAX98357A BCLK | D1 | 2 | |
+| MAX98357A LRC | D2 | 3 | |
+| MAX98357A DIN | D3 | 4 | |
+| MAX98357A VIN / GND | 3V3 or 5V / GND | | 8 Ω 1 W speaker |
+| Talk / wake (BOOT) | BOOT | 0 | onboard |
+| Volume + | D4 | 5 | button to GND, internal pull-up |
+| Volume − | D5 | 6 | button to GND, internal pull-up |
+| Battery sense | D0 | 1 | BAT+ → 200 k → GPIO1 → 200 k → GND |
+| Status LED | (onboard) | 21 | user LED, active low |
+| WS2812 ring DIN (optional) | D8 | 7 | disabled by default |
+
+Controls: BOOT click toggles chat (during startup it enters Wi-Fi
+provisioning); Volume +/− step 10, long press = max/mute.
+
+Notes:
+
+- Output volume is capped at 80 (`AUDIO_MAX_OUTPUT_VOLUME` in `config.h`) for the
+  1 W speaker and small battery. Wi-Fi TX power is limited to 15 dBm in
+  `config.json` to reduce current peaks.
+- Battery level uses a 1S Li-ion curve (about 3.3–4.2 V). No charge-status pin is
+  wired, so charging state is estimated in software.
+- GPIO21 is also the Sense board's microSD CS; do not use the SD card with this
+  firmware. GPIO3 is an ESP32-S3 strapping pin; MAX98357A LRC does not pull it at
+  reset, so it is fine here.
+- To use the WS2812 ring instead of the onboard LED, enable
+  `CONFIG_SEEED_XIAO_SENSE_WS2812_RING` (and set
+  `CONFIG_SEEED_XIAO_SENSE_WS2812_COUNT`) in menuconfig under
+  *Xiaozhi Assistant*.
+
+## Build and flash
+
+Requires ESP-IDF v6.0.1 or newer (`release/v6.1` recommended).
+
+```sh
+source /path/to/esp-idf/export.sh
+python3 scripts/build.py seeed/xiao-esp32s3-sense --name xiao-esp32s3-sense
+idf.py -p /dev/cu.usbmodemXXXX flash monitor
+```
+
+Manual alternative:
+
+```sh
+idf.py set-target esp32s3
+idf.py menuconfig   # Xiaozhi Assistant -> Board Type -> Seeed XIAO ESP32-S3 Sense
+                    # also: 8 MB flash, partitions/v2/8m.csv, Octal PSRAM 80 MHz
+idf.py build flash monitor
+```
+
+If the port does not appear, hold BOOT while plugging in USB.

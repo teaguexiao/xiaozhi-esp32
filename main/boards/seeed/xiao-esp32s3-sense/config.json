@@ -1,0 +1,20 @@
+{
+    "type": "xiao-esp32s3-sense",
+    "manufacturer": "seeed",
+    "target": "esp32s3",
+    "builds": [
+        {
+            "name": "xiao-esp32s3-sense",
+            "sdkconfig_append": [
+                "CONFIG_BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE=y",
+                "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y",
+                "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y",
+                "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/8m.csv\"",
+                "CONFIG_SPIRAM_MODE_OCT=y",
+                "CONFIG_SPIRAM_SPEED_80M=y",
+                "CONFIG_ESP_PHY_MAX_WIFI_TX_POWER=15",
+                "CONFIG_ESP_PHY_MAX_TX_POWER=15"
+            ]
+        }
+    ]
+}
