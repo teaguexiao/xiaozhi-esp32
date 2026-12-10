@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <string>
 
 #define TAG "XiaoEsp32S3Sense"
@@ -40,8 +41,10 @@ public:
                         gpio_num_t spk_ws, gpio_num_t spk_dout, gpio_num_t mic_clk,
                         gpio_num_t mic_data)
         : NoAudioCodecSimplexPdm(input_sample_rate, output_sample_rate, spk_bclk, spk_ws,
-                                 spk_dout, mic_clk, mic_data),
+                                 spk_dout, AUDIO_I2S_SPK_SLOT_MASK, mic_clk, mic_data),
           mic_gain_(std::pow(10.0f, CONFIG_SEEED_XIAO_SENSE_MIC_GAIN_DB / 20.0f)) {
+        // Used until the user changes the volume (then restored from NVS)
+        output_volume_ = AUDIO_DEFAULT_OUTPUT_VOLUME;
 #if CONFIG_SEEED_XIAO_SENSE_MIC_SLOT_RIGHT
         i2s_pdm_rx_slot_config_t slot_cfg =
             I2S_PDM_RX_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
@@ -59,6 +62,9 @@ public:
     void Start() override {
         NoAudioCodecSimplexPdm::Start();
         output_volume_ = std::min(output_volume_, AUDIO_MAX_OUTPUT_VOLUME);
+#if CONFIG_SEEED_XIAO_SENSE_SPEAKER_TEST_TONE
+        PlayTestTone();
+#endif
     }
 
     int Read(int16_t* dest, int samples) override {
@@ -90,6 +96,43 @@ public:
 
 private:
     float mic_gain_;
+
+#if CONFIG_SEEED_XIAO_SENSE_SPEAKER_TEST_TONE
+    // 2 s beeps at 1 kHz, -6 dBFS before the volume factor, at volume 70, 90 and
+    // 100 to compare loudness. The configured volume is restored afterwards.
+    void PlayTestTone() {
+        constexpr int kChunk = 240;
+        constexpr int kFrequency = 1000;
+        constexpr int kVolumes[] = {70, 90, 100};
+        const int beep_chunks = output_sample_rate_ * 2 / kChunk;
+        const int gap_chunks = output_sample_rate_ / kChunk;
+        const int saved_volume = output_volume_;
+        int16_t buffer[kChunk];
+        int phase = 0;
+        EnableOutput(true);
+        for (int volume : kVolumes) {
+            output_volume_ = volume;
+            ESP_LOGI(TAG, "Test tone: %d Hz -6 dBFS, %d Hz sample rate, volume %d (%.1f dB)",
+                     kFrequency, output_sample_rate_, volume, 40.0f * std::log10(volume / 100.0f));
+            for (int c = 0; c < beep_chunks; c++) {
+                for (int i = 0; i < kChunk; i++) {
+                    float t = 2.0f * static_cast<float>(M_PI) * kFrequency * phase /
+                              output_sample_rate_;
+                    buffer[i] = static_cast<int16_t>(16384.0f * std::sin(t));
+                    phase = (phase + 1) % output_sample_rate_;
+                }
+                Write(buffer, kChunk);
+            }
+            std::fill(std::begin(buffer), std::end(buffer), 0);
+            for (int c = 0; c < gap_chunks; c++) {
+                Write(buffer, kChunk);
+            }
+        }
+        output_volume_ = saved_volume;
+        EnableOutput(false);
+        ESP_LOGI(TAG, "Test tone done");
+    }
+#endif
     float dc_in_ = 0;
     float dc_out_ = 0;
 

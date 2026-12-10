@@ -749,8 +749,18 @@ config SEEED_XIAO_SENSE_AUDIO_BFF
         Use the Adafruit Audio BFF (product 5769) pinout: DIN on GPIO2 (A1),
         LRC on GPIO3 (A2), BCLK on GPIO4 (A3). GPIO1 (A0) is the BFF microSD
         chip select with a 10k pull-up, so battery sensing on GPIO1 is
-        disabled. The output volume cap is lowered to 70. Selected by the
+        disabled. Mono audio is sent on both I2S slots because the BFF mixes
+        (L+R)/2. No volume cap, default volume 80. Selected by the
         xiao-esp32s3-sense-audiobff build; do not toggle on an existing device.
+
+config SEEED_XIAO_SENSE_SPEAKER_TEST_TONE
+    bool "XIAO ESP32-S3 Sense: play a 1 kHz test tone at boot"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        When the audio codec starts, play three 2 second 1 kHz beeps through
+        the I2S amplifier at the current output volume, bypassing the server
+        and TTS. Boot is delayed by about 7 seconds. Diagnosis only.
 
 config SEEED_XIAO_SENSE_WS2812_RING
     bool "XIAO ESP32-S3 Sense: use WS2812 ring on GPIO7 as status LED"
