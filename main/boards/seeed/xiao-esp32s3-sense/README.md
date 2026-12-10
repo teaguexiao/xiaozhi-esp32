@@ -59,8 +59,14 @@ back. Checked against the BFF schematic (JP1):
 - BCLK and DIN are swapped compared with the default wiring above.
 - Battery sensing on GPIO1 is disabled (it is the BFF SD chip select). The SD
   card is not used.
-- The BFF amplifier gain is fixed at 9 dB with a left+right mix; with an 8 Ω
-  1 W speaker the output volume is capped at 70.
+- The BFF amplifier gain is fixed at 9 dB and outputs (L+R)/2, so this variant
+  sends the mono stream on both I2S slots (a single slot would be 6 dB
+  quieter). With an 8 Ω 1 W speaker, volume 100 measured clean, so there is no
+  cap (`AUDIO_MAX_OUTPUT_VOLUME` 100) and the default volume is 80
+  (`AUDIO_DEFAULT_OUTPUT_VOLUME`, used until the volume is changed and saved
+  to NVS). Both are in `config.h`.
+- `CONFIG_SEEED_XIAO_SENSE_SPEAKER_TEST_TONE` plays 1 kHz beeps at volume 70,
+  90 and 100 at boot to check the speaker without the server.
 - Volume buttons on GPIO5/6 and the Sense PDM microphone are unchanged. Without
   the Sense expansion board there is no microphone.
 
