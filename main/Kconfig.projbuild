@@ -463,6 +463,9 @@ choice BOARD_TYPE
     config BOARD_TYPE_SEEED_XIAO_ESP32S3_RESPEAKER_XVF3800
         bool "Seeed XIAO ESP32-S3 + ReSpeaker XVF3800 USB 4-Mic Array"
         depends on IDF_TARGET_ESP32S3
+    config BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+        bool "Seeed XIAO ESP32-S3 Sense (PDM mic + MAX98357A)"
+        depends on IDF_TARGET_ESP32S3
     config BOARD_TYPE_SPOTPEAR_ESP32_S3_1_28_BOX
         bool "Spotpear ESP32-S3 1.28 Box"
         depends on IDF_TARGET_ESP32S3
@@ -710,6 +713,20 @@ config RESPEAKER_I2S_CLOCK_PROBE_ONLY
         Leave BCLK and WS as inputs and report observed external clock activity.
         This diagnostic does not initialize I2S or start the Xiaozhi application.
         Disable it and rebuild to restore normal operation.
+
+config SEEED_XIAO_SENSE_WS2812_RING
+    bool "XIAO ESP32-S3 Sense: use WS2812 ring on GPIO7 as status LED"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        Drive an external WS2812 ring (DIN on GPIO7 / D8) as the status LED
+        instead of the onboard user LED on GPIO21.
+
+config SEEED_XIAO_SENSE_WS2812_COUNT
+    int "XIAO ESP32-S3 Sense: number of WS2812 LEDs"
+    depends on SEEED_XIAO_SENSE_WS2812_RING
+    range 1 64
+    default 12
 
 choice XIAOZHI_NETWORK_TYPE
     prompt "Network Type"
