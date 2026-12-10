@@ -23,8 +23,9 @@
 #define BATTERY_SENSE_ENABLED   0
 // Measured on an 8 ohm 1 W speaker: volume 100 does not distort, so no cap.
 // Speech averages far below full scale, and battery power lowers peak power.
+// Extra output gain and limiter: CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB
 #define AUDIO_MAX_OUTPUT_VOLUME     100
-#define AUDIO_DEFAULT_OUTPUT_VOLUME 80
+#define AUDIO_DEFAULT_OUTPUT_VOLUME 100
 #else
 // External MAX98357A amplifier (simplex I2S TX)
 #define AUDIO_I2S_SPK_GPIO_BCLK GPIO_NUM_2  // D1
