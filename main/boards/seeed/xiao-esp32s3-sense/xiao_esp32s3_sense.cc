@@ -185,9 +185,11 @@ public:
         : boot_button_(BOOT_BUTTON_GPIO),
           volume_up_button_(VOLUME_UP_BUTTON_GPIO),
           volume_down_button_(VOLUME_DOWN_BUTTON_GPIO) {
+#if BATTERY_SENSE_ENABLED
         battery_monitor_ = new AdcBatteryMonitor(BATTERY_ADC_UNIT, BATTERY_ADC_CHANNEL,
                                                  BATTERY_UPPER_RESISTOR, BATTERY_LOWER_RESISTOR,
                                                  GPIO_NUM_NC);
+#endif
         InitializeButtons();
     }
 
@@ -209,6 +211,9 @@ public:
     }
 
     bool GetBatteryLevel(int& level, bool& charging, bool& discharging) override {
+        if (battery_monitor_ == nullptr) {
+            return false;
+        }
         // No charge-status pin is wired, so charging state is unknown.
         charging = battery_monitor_->IsCharging();
         discharging = battery_monitor_->IsDischarging();

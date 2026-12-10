@@ -741,6 +741,17 @@ config SEEED_XIAO_SENSE_MIC_LEVEL_LOG
         Print RMS and peak (dBFS, before and after gain) and clipped samples
         once per second while the microphone is capturing. Debug only.
 
+config SEEED_XIAO_SENSE_AUDIO_BFF
+    bool "XIAO ESP32-S3 Sense: Adafruit Audio BFF (MAX98357) speaker pinout"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        Use the Adafruit Audio BFF (product 5769) pinout: DIN on GPIO2 (A1),
+        LRC on GPIO3 (A2), BCLK on GPIO4 (A3). GPIO1 (A0) is the BFF microSD
+        chip select with a 10k pull-up, so battery sensing on GPIO1 is
+        disabled. The output volume cap is lowered to 70. Selected by the
+        xiao-esp32s3-sense-audiobff build; do not toggle on an existing device.
+
 config SEEED_XIAO_SENSE_WS2812_RING
     bool "XIAO ESP32-S3 Sense: use WS2812 ring on GPIO7 as status LED"
     depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE

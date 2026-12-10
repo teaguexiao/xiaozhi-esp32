@@ -43,6 +43,32 @@ Notes:
   `CONFIG_SEEED_XIAO_SENSE_WS2812_COUNT`) in menuconfig under
   *Xiaozhi Assistant*.
 
+## Adafruit Audio BFF variant
+
+Build `xiao-esp32s3-sense-audiobff` (sets `CONFIG_SEEED_XIAO_SENSE_AUDIO_BFF`)
+for a XIAO ESP32S3 with the Adafruit Audio BFF (product 5769) stacked on the
+back. Checked against the BFF schematic (JP1):
+
+| BFF pin | XIAO pin | GPIO | Function |
+| --- | --- | --- | --- |
+| A0 | D0 | 1 | microSD CS (10 k pull-up), unused |
+| A1 | D1 | 2 | MAX98357 DIN |
+| A2 | D2 | 3 | MAX98357 LRC |
+| A3 | D3 | 4 | MAX98357 BCLK |
+
+- BCLK and DIN are swapped compared with the default wiring above.
+- Battery sensing on GPIO1 is disabled (it is the BFF SD chip select). The SD
+  card is not used.
+- The BFF amplifier gain is fixed at 9 dB with a left+right mix; with an 8 Ω
+  1 W speaker the output volume is capped at 70.
+- Volume buttons on GPIO5/6 and the Sense PDM microphone are unchanged. Without
+  the Sense expansion board there is no microphone.
+
+```sh
+python3 scripts/build.py seeed/xiao-esp32s3-sense --name xiao-esp32s3-sense-audiobff \
+    --language zh-CN --wake-word wn9_jarvis_tts
+```
+
 ## Build and flash
 
 Requires ESP-IDF v6.0.1 or newer (`release/v6.1` recommended).
