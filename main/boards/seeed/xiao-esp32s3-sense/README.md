@@ -34,6 +34,10 @@ Notes:
 - GPIO21 is also the Sense board's microSD CS; do not use the SD card with this
   firmware. GPIO3 is an ESP32-S3 strapping pin; MAX98357A LRC does not pull it at
   reset, so it is fine here.
+- The PDM microphone gets DC removal plus +24 dB saturating software gain
+  (`CONFIG_SEEED_XIAO_SENSE_MIC_GAIN_DB`, 0–30). Enable
+  `CONFIG_SEEED_XIAO_SENSE_MIC_LEVEL_LOG` to print RMS/peak dBFS once per
+  second; a quiet room measured about -59 dBFS raw (-35 dBFS after gain).
 - To use the WS2812 ring instead of the onboard LED, enable
   `CONFIG_SEEED_XIAO_SENSE_WS2812_RING` (and set
   `CONFIG_SEEED_XIAO_SENSE_WS2812_COUNT`) in menuconfig under

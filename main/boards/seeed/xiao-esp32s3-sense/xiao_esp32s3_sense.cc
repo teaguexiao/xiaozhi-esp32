@@ -13,20 +13,44 @@
 #include "led/gpio_led.h"
 #endif
 
+#include <driver/i2s_pdm.h>
 #include <esp_log.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #define TAG "XiaoEsp32S3Sense"
 
 namespace {
 
-// PDM mic + I2S amplifier codec whose output volume never exceeds
+#if CONFIG_SEEED_XIAO_SENSE_MIC_SLOT_RIGHT
+constexpr char kMicSlotName[] = "right";
+#else
+constexpr char kMicSlotName[] = "left";
+#endif
+
+// PDM mic + I2S amplifier codec. The output volume never exceeds
 // AUDIO_MAX_OUTPUT_VOLUME, whether set by buttons, MCP or restored from NVS.
+// The ESP32-S3 PDM RX path has no hardware high-pass filter, so microphone
+// samples get DC removal followed by a saturating software gain.
 class XiaoSenseAudioCodec : public NoAudioCodecSimplexPdm {
 public:
-    using NoAudioCodecSimplexPdm::NoAudioCodecSimplexPdm;
+    XiaoSenseAudioCodec(int input_sample_rate, int output_sample_rate, gpio_num_t spk_bclk,
+                        gpio_num_t spk_ws, gpio_num_t spk_dout, gpio_num_t mic_clk,
+                        gpio_num_t mic_data)
+        : NoAudioCodecSimplexPdm(input_sample_rate, output_sample_rate, spk_bclk, spk_ws,
+                                 spk_dout, mic_clk, mic_data),
+          mic_gain_(std::pow(10.0f, CONFIG_SEEED_XIAO_SENSE_MIC_GAIN_DB / 20.0f)) {
+#if CONFIG_SEEED_XIAO_SENSE_MIC_SLOT_RIGHT
+        i2s_pdm_rx_slot_config_t slot_cfg =
+            I2S_PDM_RX_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
+        slot_cfg.slot_mask = I2S_PDM_SLOT_RIGHT;
+        ESP_ERROR_CHECK(i2s_channel_reconfig_pdm_rx_slot(rx_handle_, &slot_cfg));
+#endif
+        ESP_LOGI(TAG, "PDM mic: %d dB gain (x%.2f), %s slot", CONFIG_SEEED_XIAO_SENSE_MIC_GAIN_DB,
+                 mic_gain_, kMicSlotName);
+    }
 
     void SetOutputVolume(int volume) override {
         NoAudioCodecSimplexPdm::SetOutputVolume(std::clamp(volume, 0, AUDIO_MAX_OUTPUT_VOLUME));
@@ -36,6 +60,80 @@ public:
         NoAudioCodecSimplexPdm::Start();
         output_volume_ = std::min(output_volume_, AUDIO_MAX_OUTPUT_VOLUME);
     }
+
+    int Read(int16_t* dest, int samples) override {
+        samples = NoAudioCodecSimplexPdm::Read(dest, samples);
+        for (int i = 0; i < samples; i++) {
+            // One-pole DC blocker (cut-off about 13 Hz at 16 kHz)
+            float x = dest[i];
+            dc_out_ = x - dc_in_ + 0.995f * dc_out_;
+            dc_in_ = x;
+            float y = dc_out_ * mic_gain_;
+            int32_t out = static_cast<int32_t>(std::clamp(y, -32767.0f, 32767.0f));
+            dest[i] = static_cast<int16_t>(out);
+#if CONFIG_SEEED_XIAO_SENSE_MIC_LEVEL_LOG
+            float raw = std::fabs(dc_out_);
+            level_sum_sq_ += static_cast<double>(dc_out_) * dc_out_;
+            level_raw_peak_ = std::max(level_raw_peak_, raw);
+            level_peak_ = std::max(level_peak_, std::abs(out));
+            level_clipped_ += (y > 32767.0f || y < -32767.0f) ? 1 : 0;
+#endif
+        }
+#if CONFIG_SEEED_XIAO_SENSE_MIC_LEVEL_LOG
+        level_samples_ += samples;
+        if (level_samples_ >= input_sample_rate_) {
+            LogLevel();
+        }
+#endif
+        return samples;
+    }
+
+private:
+    float mic_gain_;
+    float dc_in_ = 0;
+    float dc_out_ = 0;
+
+#if CONFIG_SEEED_XIAO_SENSE_MIC_LEVEL_LOG
+    double level_sum_sq_ = 0;
+    float level_raw_peak_ = 0;
+    int32_t level_peak_ = 0;
+    int level_clipped_ = 0;
+    int level_samples_ = 0;
+
+    static float ToDbfs(double value) {
+        return value > 0 ? 20.0f * std::log10(static_cast<float>(value) / 32768.0f) : -96.0f;
+    }
+
+    void LogLevel() {
+        double raw_rms = std::sqrt(level_sum_sq_ / level_samples_);
+        ESP_LOGI(TAG,
+                 "MIC level [%s]: raw rms %.1f dBFS peak %.1f dBFS | gained rms %.1f dBFS "
+                 "peak %.1f dBFS | clipped %d/%d",
+                 DeviceStateName(Application::GetInstance().GetDeviceState()), ToDbfs(raw_rms),
+                 ToDbfs(level_raw_peak_), ToDbfs(raw_rms * mic_gain_), ToDbfs(level_peak_),
+                 level_clipped_, level_samples_);
+        level_sum_sq_ = 0;
+        level_raw_peak_ = 0;
+        level_peak_ = 0;
+        level_clipped_ = 0;
+        level_samples_ = 0;
+    }
+
+    static const char* DeviceStateName(DeviceState state) {
+        switch (state) {
+            case kDeviceStateIdle:
+                return "idle";
+            case kDeviceStateListening:
+                return "listening";
+            case kDeviceStateSpeaking:
+                return "speaking";
+            case kDeviceStateConnecting:
+                return "connecting";
+            default:
+                return "other";
+        }
+    }
+#endif
 };
 
 }  // namespace
