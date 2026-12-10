@@ -63,17 +63,21 @@ back. Checked against the BFF schematic (JP1):
   sends the mono stream on both I2S slots (a single slot would be 6 dB
   quieter).
 - Volume uses a dB scale (`CONFIG_SEEED_XIAO_SENSE_SPK_DB_VOLUME`: 1–100 maps
-  to −40..0 dB, 4 dB per step of 10), followed by +6 dB of output gain
-  (`CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB`, 0–12) and a peak limiter
-  (instant attack, ~80 ms release, −1 dBFS ceiling). Default volume is 100
-  with no cap (`AUDIO_DEFAULT_OUTPUT_VOLUME` / `AUDIO_MAX_OUTPUT_VOLUME` in
+  to −40..0 dB, 4 dB per step of 10). The output stage then applies +12 dB
+  (`CONFIG_SEEED_XIAO_SENSE_SPK_GAIN_DB`), a 4:1 compressor above −12 dBFS
+  (2 ms attack, 80 ms release), +7 dB makeup
+  (`CONFIG_SEEED_XIAO_SENSE_SPK_MAKEUP_DB`) and a tanh soft clipper that
+  approaches −1 dBFS, so it never hard-clips. Default volume is 100 with no
+  cap (`AUDIO_DEFAULT_OUTPUT_VOLUME` / `AUDIO_MAX_OUTPUT_VOLUME` in
   `config.h`); the default applies until a volume is saved to NVS.
 - Measured with `CONFIG_SEEED_XIAO_SENSE_SPK_LEVEL_LOG`: server TTS averages
-  about −17 dBFS RMS with peaks near 0 dBFS. At volume 100 the output is about
-  −12.8 dBFS RMS with peaks held at −1 dBFS (limiter up to −7 dB), roughly
-  0.1–0.15 W average into 8 Ω. More software gain mainly adds limiting; for more
-  loudness, bridge the BFF GAIN jumper SJ1 (middle pad to GND = 12 dB, no trace
-  to cut) or use a more sensitive speaker in an enclosure.
+  about −17 dBFS RMS with peaks near 0 dBFS. The output is about −9 dBFS RMS
+  with peaks at −1 dBFS (compression up to 16 dB, soft clipping on about 13%
+  of samples), about 0.35 W average into 8 Ω (0 dBFS sine taken as 1.4 W).
+  Raising the makeup adds roughly 0.75 dB and 25% power per dB. For more
+  loudness without more distortion, bridge the BFF GAIN jumper SJ1 (middle
+  pad to GND = 12 dB, no trace to cut) or use a more sensitive speaker in an
+  enclosure.
 - `CONFIG_SEEED_XIAO_SENSE_SPEAKER_TEST_TONE` plays 1 kHz beeps at volume 70,
   90 and 100 at boot to check the speaker without the server.
 - Volume buttons on GPIO5/6 and the Sense PDM microphone are unchanged. Without
