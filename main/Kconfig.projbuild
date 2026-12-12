@@ -463,6 +463,9 @@ choice BOARD_TYPE
     config BOARD_TYPE_SEEED_XIAO_ESP32S3_RESPEAKER_XVF3800
         bool "Seeed XIAO ESP32-S3 + ReSpeaker XVF3800 USB 4-Mic Array"
         depends on IDF_TARGET_ESP32S3
+    config BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+        bool "Seeed XIAO ESP32-S3 Sense (PDM mic + MAX98357A)"
+        depends on IDF_TARGET_ESP32S3
     config BOARD_TYPE_SPOTPEAR_ESP32_S3_1_28_BOX
         bool "Spotpear ESP32-S3 1.28 Box"
         depends on IDF_TARGET_ESP32S3
@@ -710,6 +713,110 @@ config RESPEAKER_I2S_CLOCK_PROBE_ONLY
         Leave BCLK and WS as inputs and report observed external clock activity.
         This diagnostic does not initialize I2S or start the Xiaozhi application.
         Disable it and rebuild to restore normal operation.
+
+config SEEED_XIAO_SENSE_MIC_GAIN_DB
+    int "XIAO ESP32-S3 Sense: PDM microphone software gain (dB)"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    range 0 30
+    default 24
+    help
+        Digital gain applied to the Sense board PDM microphone after DC removal.
+        Samples are saturated, never wrapped. 0 disables the gain. Lower it
+        (for example to 18) if the server never detects the end of speech in
+        a noisy room; raise it if speech is still too quiet.
+
+config SEEED_XIAO_SENSE_MIC_SLOT_RIGHT
+    bool "XIAO ESP32-S3 Sense: read the PDM microphone from the right slot"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        The Sense board microphone outputs on the left slot (measured about
+        7 dB stronger than the right slot). Enable only for diagnosis.
+
+config SEEED_XIAO_SENSE_MIC_LEVEL_LOG
+    bool "XIAO ESP32-S3 Sense: log microphone level once per second"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        Print RMS and peak (dBFS, before and after gain) and clipped samples
+        once per second while the microphone is capturing. Debug only.
+
+config SEEED_XIAO_SENSE_AUDIO_BFF
+    bool "XIAO ESP32-S3 Sense: Adafruit Audio BFF (MAX98357) speaker pinout"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        Use the Adafruit Audio BFF (product 5769) pinout: DIN on GPIO2 (A1),
+        LRC on GPIO3 (A2), BCLK on GPIO4 (A3). GPIO1 (A0) is the BFF microSD
+        chip select with a 10k pull-up, so battery sensing on GPIO1 is
+        disabled. Mono audio is sent on both I2S slots because the BFF mixes
+        (L+R)/2. No volume cap, default volume 80. Selected by the
+        xiao-esp32s3-sense-audiobff build; do not toggle on an existing device.
+
+config SEEED_XIAO_SENSE_SPEAKER_TEST_TONE
+    bool "XIAO ESP32-S3 Sense: play a 1 kHz test tone at boot"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        When the audio codec starts, play three 2 second 1 kHz beeps through
+        the I2S amplifier at the current output volume, bypassing the server
+        and TTS. Boot is delayed by about 7 seconds. Diagnosis only.
+
+config SEEED_XIAO_SENSE_SPK_DB_VOLUME
+    bool "XIAO ESP32-S3 Sense: dB volume scale"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default y if SEEED_XIAO_SENSE_AUDIO_BFF
+    default n
+    help
+        Map volume 1-100 evenly onto -40..0 dB, so every step of 10 changes
+        loudness by 4 dB. When disabled, the stock square law is used
+        (volume 50 = -12 dB, 80 = -3.9 dB).
+
+config SEEED_XIAO_SENSE_SPK_GAIN_DB
+    int "XIAO ESP32-S3 Sense: speaker output gain (dB)"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    range 0 18
+    default 12 if SEEED_XIAO_SENSE_AUDIO_BFF
+    default 0
+    help
+        Digital gain applied after the volume and before the compressor
+        (4:1 above -12 dBFS, 2 ms attack, 80 ms release). The compressor is
+        followed by SEEED_XIAO_SENSE_SPK_MAKEUP_DB and a tanh soft clipper
+        that approaches -1 dBFS, so the output never hard-clips.
+
+config SEEED_XIAO_SENSE_SPK_MAKEUP_DB
+    int "XIAO ESP32-S3 Sense: speaker makeup gain after the compressor (dB)"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    range 0 12
+    default 7 if SEEED_XIAO_SENSE_AUDIO_BFF
+    default 0
+    help
+        Sets the average loudness. With server TTS (about -17 dBFS RMS) and
+        +12 dB gain, +7 dB measured about -9 dBFS RMS, roughly 0.35 W average into
+        8 ohm with the BFF; each extra dB adds about 25% power and more soft
+        clipping. Mind the speaker power rating.
+
+config SEEED_XIAO_SENSE_SPK_LEVEL_LOG
+    bool "XIAO ESP32-S3 Sense: log speaker output level once per second"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        Print input and output RMS/peak dBFS, limiter gain reduction and an
+        estimated speaker power while playing. Debug only.
+
+config SEEED_XIAO_SENSE_WS2812_RING
+    bool "XIAO ESP32-S3 Sense: use WS2812 ring on GPIO7 as status LED"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_SENSE
+    default n
+    help
+        Drive an external WS2812 ring (DIN on GPIO7 / D8) as the status LED
+        instead of the onboard user LED on GPIO21.
+
+config SEEED_XIAO_SENSE_WS2812_COUNT
+    int "XIAO ESP32-S3 Sense: number of WS2812 LEDs"
+    depends on SEEED_XIAO_SENSE_WS2812_RING
+    range 1 64
+    default 12
 
 choice XIAOZHI_NETWORK_TYPE
     prompt "Network Type"
@@ -1025,7 +1132,9 @@ config CUSTOM_WAKE_WORD
     default "xiao tu dou"
     depends on USE_CUSTOM_WAKE_WORD
     help
-        Custom Wake Word, use pinyin for Chinese, separated by spaces
+        Custom Wake Word, use pinyin for Chinese, separated by spaces.
+        Separate several commands with ';' (for example "jia wei si;zha wei si");
+        each one wakes the device and reports the same display text.
 
 config WAKE_WORD_DISPLAY_NAME
     string "Wake word display name for the startup hint"

@@ -1185,6 +1185,37 @@ class BuildOptionTests(unittest.TestCase):
         self.assertIn("CONFIG_WAKE_WORD_DISABLED=y", options)
         self.assertEqual(symbols, ["CONFIG_WAKE_WORD_DISABLED"])
 
+    def test_custom_wake_word_selects_multinet(self):
+        model, options, symbols = build._wake_word_sdkconfig_options("custom", "esp32s3")
+        self.assertEqual(model, "custom")
+        self.assertIn("CONFIG_USE_AFE_WAKE_WORD=n", options)
+        self.assertIn("CONFIG_USE_CUSTOM_WAKE_WORD=y", options)
+        self.assertIn("CONFIG_SR_MN_CN_MULTINET7_QUANT=y", options)
+        self.assertFalse(any(option.startswith("CONFIG_SR_WN_") for option in options))
+        self.assertEqual(
+            symbols,
+            ["CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_CN_MULTINET7_QUANT"],
+        )
+        with self.assertRaisesRegex(ValueError, "MultiNet"):
+            build._wake_word_sdkconfig_options("custom", "esp32c3")
+
+    def test_custom_wake_word_arguments_map_to_kconfig(self):
+        self.assertEqual(build._custom_wake_word_sdkconfig_options(None, None, None), [])
+        self.assertEqual(
+            build._custom_wake_word_sdkconfig_options(
+                " Jia  wei si ;zha wei si;", "贾维斯", 20
+            ),
+            [
+                'CONFIG_CUSTOM_WAKE_WORD="jia wei si;zha wei si"',
+                'CONFIG_CUSTOM_WAKE_WORD_DISPLAY="贾维斯"',
+                "CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=20",
+            ],
+        )
+        with self.assertRaisesRegex(ValueError, "pinyin"):
+            build._custom_wake_word_sdkconfig_options("jia3 wei si", None, None)
+        with self.assertRaisesRegex(ValueError, "between 1 and 99"):
+            build._custom_wake_word_sdkconfig_options(None, None, 0)
+
     def test_incompatible_wake_word_model_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "WakeNet9s"):
             build._wake_word_sdkconfig_options(
@@ -1962,6 +1993,9 @@ class CliTests(unittest.TestCase):
             create_zip=False,
             language=None,
             wake_word=None,
+            custom_wake_word=None,
+            custom_wake_word_display=None,
+            custom_wake_word_threshold=None,
             wake_word_display_name=None,
             build_options=None,
             idf_version=(6, 0, 2),

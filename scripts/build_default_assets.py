@@ -764,6 +764,11 @@ def read_custom_wake_word_from_sdkconfig(sdkconfig_path):
     return None
 
 
+def split_custom_wake_words(value):
+    """Split CONFIG_CUSTOM_WAKE_WORD into MultiNet commands (';' separated)."""
+    return [" ".join(part.split()) for part in value.split(';') if part.strip()]
+
+
 def get_language_from_multinet_models(multinet_models):
     """
     Determine language from multinet model names
@@ -1074,10 +1079,11 @@ def main():
             "threshold": custom_wake_word_config['threshold'],
             "commands": [
                 {
-                    "command": custom_wake_word_config['wake_word'],
+                    "command": command,
                     "text": custom_wake_word_config['display'],
                     "action": "wake"
                 }
+                for command in split_custom_wake_words(custom_wake_word_config['wake_word'])
             ]
         }
         print(f"  custom wake word: {custom_wake_word_config['wake_word']} ({custom_wake_word_config['display']})")
