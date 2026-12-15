@@ -7,7 +7,9 @@ from cad import model
 # Coordinates relative to the PCB centre, viewed through the grille.
 MX = model.param("mic_x", -2.77, unit="mm")
 MY = model.param("mic_y", 6.35, unit="mm")
-DROP = model.param("usb_drop", 4.4, min=4, max=6, unit="mm")
+USB_DROPS = (4.4, 5.4)
+PLUG_W, PLUG_H = 12.6, 7.2
+LIP_TOP = 24.0  # One extra layer preserves the overlap above the window.
 # Rotate Eagle clockwise: (dx, dy) -> (dy, -dx). MIC1 silk marks its top port.
 PORT_OFFSET = model.param("port_offset", 0.95, unit="mm")
 MIC_DROP = model.param("mic_drop", 2.0, unit="mm")
@@ -17,7 +19,7 @@ X = 4.5
 PX, PY = X + MX, MY + PORT_OFFSET
 AX = 16.7 * math.cos(math.radians(INLET))
 AY = 16.7 * math.sin(math.radians(INLET))
-U = 23.2 - DROP
+U = 23.2 - sum(USB_DROPS) / 2
 R, INNER = 20.7, 18.8
 TOP = 33.6
 WHITE, RED, GOLD, ICE = "#eef1f6", "#b31c30", "#f7ae32", "#62dafa"
@@ -40,8 +42,13 @@ def tag(s, name, color=WHITE):
     return s
 
 
+def usb_window():
+    height = PLUG_H + (max(USB_DROPS) - min(USB_DROPS)) + 2 * 0.3
+    return box(19, 0, U - height / 2, 9, PLUG_W, height)
+
+
 def shell():
-    s = disk(R, 0, 22) + disk(19.65, 22, 23.8) - disk(INNER, 1.2, 25)
+    s = disk(R, 0, 22) + disk(19.65, 22, LIP_TOP) - disk(INNER, 1.2, 25)
     # Cell locators and low end stops. The PCB guides travel with the tray.
     for sign in (-1, 1):
         s += box(sign * 17.25, 0, 1, 3.9, 5, 4)
@@ -60,7 +67,7 @@ def shell():
     s -= box(0, -20, 9.6, 6, 5, 3.2)
     # Finger flat: 0.9 mm web behind the switch pocket, open rear for wiring.
     s -= box(0, -21.3, 8, 18, 4, 6.4)
-    s -= box(19, 0, U - 3.8, 9, 13.2, 7.6)
+    s -= usb_window()
     return tag(s & disk(R, -1, 25), "Base")
 
 
@@ -91,8 +98,8 @@ def divider():
 
 
 def face():
-    s = ring(18.8, R, 23.8, TOP) + ring(19.85, R, 22, 23.8)
-    s -= box(19, 0, U - 3.8, 9, 13.2, 7.6)
+    s = ring(18.8, R, LIP_TOP, TOP) + ring(19.85, R, 22, LIP_TOP)
+    s -= usb_window()
     s += ring(10.5, R, 31.8, TOP)
     s += ring(14.2, 15.0, 26.6, 31.8)
     s += b.Rot(Z=INLET) * box(16.9, 0, 26.6, 4.6, 4, 5.2)
@@ -137,21 +144,20 @@ def sense():
         tag(box(X - 10.19 + 2.5, 0, pcb, 5, 17.6, 23.2 - pcb), "JA1", "#464744"),
         tag(box(X - 0.48 + 2.05, 0, pcb, 4.9, 11.41, 23.2 - pcb), "JA2", "#9ca2a7"),
         tag(
-            box(PX, MY, top, 2.6, 3.5, 23.8 - top)
-            - disk(0.5, top - 1, 24, PX, PY),
+            box(PX, MY, top, 2.6, 3.5, 23.8 - top) - disk(0.5, top - 1, 24, PX, PY),
             "Foam",
             "#333333",
         ),
     ]
 
 
-def fit_parts(travel=False):
+def fit_parts(travel=False, usb_z=U):
     return [
         tag(box(0, 0, 1.2, 30, 20, 5), "Cell", "#7791ab"),
         tray(),
         *sense(),
-        tag(box(17.07 - 1, 0, U - 1.6, 2, 9, 3.2), "USB", "#959595"),
-        tag(box(21.07, 0, U - 3.6, 8, 12.6, 7.2), "Plug", "#444444"),
+        tag(box(17.07 - 1, 0, usb_z - 1.6, 2, 9, 3.2), "USB", "#959595"),
+        tag(box(21.07, 0, usb_z - PLUG_H / 2, 8, PLUG_W, PLUG_H), "Plug", "#444444"),
         tag(
             box(0, -16.3, 9.2, 8.5, 4, 4)
             + box(0, -18.3 - LEVER / 2, 10.4, 5.2 if travel else 2, LEVER, 1.6),
@@ -169,7 +175,26 @@ def flip(part, z):
 
 @model
 def assembled_b():
-    return b.Compound(children=[shell(), divider(), *face(), *fit_parts(travel=True)])
+    return b.Compound(
+        children=[
+            shell(),
+            divider(),
+            *face(),
+            *fit_parts(travel=True, usb_z=23.2 - USB_DROPS[0]),
+        ]
+    )
+
+
+@model
+def assembled_low_b():
+    return b.Compound(
+        children=[
+            shell(),
+            divider(),
+            *face(),
+            *fit_parts(travel=True, usb_z=23.2 - USB_DROPS[1]),
+        ]
+    )
 
 
 @model
@@ -219,4 +244,5 @@ if __name__ == "__main__":
     assembled_b()
     beauty_b()
     exploded_b()
+    assembled_low_b()
     print_b()
