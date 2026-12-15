@@ -9,6 +9,7 @@ MX = model.param("mic_x", -2.77, unit="mm")
 MY = model.param("mic_y", 6.35, unit="mm")
 USB_DROPS = (4.4, 5.4)
 PLUG_W, PLUG_H = 12.6, 7.2
+USB_SIDE_CLEARANCE = 0.4
 LIP_TOP = 24.0  # One extra layer preserves the overlap above the window.
 # Rotate Eagle clockwise: (dx, dy) -> (dy, -dx). MIC1 silk marks its top port.
 PORT_OFFSET = model.param("port_offset", 0.95, unit="mm")
@@ -44,7 +45,7 @@ def tag(s, name, color=WHITE):
 
 def usb_window():
     height = PLUG_H + (max(USB_DROPS) - min(USB_DROPS)) + 2 * 0.3
-    return box(19, 0, U - height / 2, 9, PLUG_W, height)
+    return box(19, 0, U - height / 2, 9, PLUG_W + 2 * USB_SIDE_CLEARANCE, height)
 
 
 def shell():
