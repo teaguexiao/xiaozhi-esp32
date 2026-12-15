@@ -10,6 +10,9 @@ MY = model.param("mic_y", 6.35, unit="mm")
 USB_DROPS = (4.4, 5.4)
 PLUG_W, PLUG_H = 12.6, 7.2
 USB_SIDE_CLEARANCE = 0.4
+SNAP_DEPTH = model.param("snap_depth", 0.55, unit="mm")
+SNAP_GAP = model.param("snap_gap", 0.20, unit="mm")
+SNAPS = (46, 166, 286)
 LIP_TOP = 24.0  # One extra layer preserves the overlap above the window.
 # Rotate Eagle clockwise: (dx, dy) -> (dy, -dx). MIC1 silk marks its top port.
 PORT_OFFSET = model.param("port_offset", 0.95, unit="mm")
@@ -48,6 +51,69 @@ def usb_window():
     return box(19, 0, U - height / 2, 9, PLUG_W + 2 * USB_SIDE_CLEARANCE, height)
 
 
+def sector(points, width):
+    # Radial section swept symmetrically about +X. Width in degrees.
+    profile = b.Plane.XZ * b.Polygon(*points, align=None)
+    return b.Rot(Z=-width / 2) * b.revolve(profile, axis=b.Axis.Z, revolution_arc=width)
+
+
+def seat_cut():
+    # Preserve the inner wall for the antenna. The bead ramps print upright.
+    return sector(
+        [
+            (19.65, 17.2),
+            (19.65, 19.2),
+            (20.2, 19.8),
+            (20.2, 21.1),
+            (19.66, 21.8),
+            (19.66, 22.2),
+            (22, 22.2),
+            (22, 17.2),
+        ],
+        18,
+    )
+
+
+def latch():
+    # Face-down printing: the release slope grows inward by <= 0.6 in 0.7.
+    r = 20.2 + SNAP_GAP
+    tip = r - SNAP_DEPTH
+    assert 0.1 <= SNAP_GAP <= 0.3 and 0.4 <= SNAP_DEPTH <= 0.6 and tip >= 19.75 - 1e-8
+    return sector(
+        [
+            (r, 17.8),
+            (tip, 18.9),
+            (tip, 19.2),
+            (r, 19.9),
+            (r, 26),
+            (19.8, 29),
+            (19.8, 30.6),
+            (20.65, 30.6),
+            (20.65, 29),
+            (r + 0.85, 26),
+            (r + 0.85, 17.8),
+        ],
+        14,
+    )
+
+
+def slotted_cover(s):
+    # Rounded ends of both relief slots distribute strain at the root.
+    arm = latch()
+    cut = sector([(18, 21), (22, 21), (22, 30.6), (18, 30.6)], 20)
+    cut = b.fillet(
+        [e for e in cut.edges() if e.center().Z > 30.59 and abs(e.length - 4) < 0.01],
+        0.45,
+    )
+    # Blend the thin spring into the full wall at its fixed end.
+    cut += sector([(18, 30.5), (19.75, 30.6), (18.75, 31.6), (18, 31.6)], 14)
+    for a in reversed(SNAPS):
+        rot = b.Rot(Z=a)
+        s = s - rot * cut
+        s = s + rot * arm
+    return s
+
+
 def shell():
     s = disk(R, 0, 22) + disk(19.65, 22, LIP_TOP) - disk(INNER, 1.2, 25)
     # Cell locators and low end stops. The PCB guides travel with the tray.
@@ -69,6 +135,9 @@ def shell():
     # Finger flat: 0.9 mm web behind the switch pocket, open rear for wiring.
     s -= box(0, -21.3, 8, 18, 4, 6.4)
     s -= usb_window()
+    seat = seat_cut()
+    for a in reversed(SNAPS):
+        s -= b.Rot(Z=a) * seat
     return tag(s & disk(R, -1, 25), "Base")
 
 
@@ -101,6 +170,7 @@ def divider():
 def face():
     s = ring(18.8, R, LIP_TOP, TOP) + ring(19.85, R, 22, LIP_TOP)
     s -= usb_window()
+    s = slotted_cover(s)
     s += ring(10.5, R, 31.8, TOP)
     s += ring(14.2, 15.0, 26.6, 31.8)
     s += b.Rot(Z=INLET) * box(16.9, 0, 26.6, 4.6, 4, 5.2)
@@ -241,9 +311,23 @@ def exploded_b():
     )
 
 
+@model
+def snap_detail_b():
+    # Radial half-section of one engaged latch, cropped to show the release ramp.
+    crop = box(19, 2, 16, 7, 4, 16)
+    rot = b.Rot(Z=-SNAPS[0])
+    return b.Compound(
+        children=[
+            tag((rot * shell()) & crop, "Seat", "#398899"),
+            tag((rot * face()[0]) & crop, "Spring", "#f1b44e"),
+        ]
+    )
+
+
 if __name__ == "__main__":
     assembled_b()
     beauty_b()
     exploded_b()
     assembled_low_b()
+    snap_detail_b()
     print_b()
