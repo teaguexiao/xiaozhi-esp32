@@ -5,10 +5,18 @@ import build123d as b
 from cad import model
 
 # Coordinates relative to the PCB centre, viewed through the grille.
-MX = model.param("mic_x", -3.0, unit="mm")
-MY = model.param("mic_y", -5.0, unit="mm")
-DROP = model.param("usb_drop", 5.0, min=4, max=6, unit="mm")
+MX = model.param("mic_x", -2.77, unit="mm")
+MY = model.param("mic_y", 6.35, unit="mm")
+DROP = model.param("usb_drop", 4.4, min=4, max=6, unit="mm")
+# Rotate Eagle clockwise: (dx, dy) -> (dy, -dx). MIC1 silk marks its top port.
+PORT_OFFSET = model.param("port_offset", 0.95, unit="mm")
+MIC_DROP = model.param("mic_drop", 2.0, unit="mm")
+LEVER = model.param("lever_length", 2.0, unit="mm")
+INLET = 72.0
 X = 4.5
+PX, PY = X + MX, MY + PORT_OFFSET
+AX = 16.7 * math.cos(math.radians(INLET))
+AY = 16.7 * math.sin(math.radians(INLET))
 U = 23.2 - DROP
 R, INNER = 20.7, 18.8
 TOP = 33.6
@@ -47,8 +55,11 @@ def shell():
         s += box(sign * 5.15, -16.4, 8, 1.3, 5, 6.4)
     for z in (8, 13.4):
         s += box(0, -16.4, z, 10, 5, 1)
-    s -= box(0, -16, 9, 9, 4.4, 4.4)
-    s -= box(0, -20, 10, 6, 5, 2.4)
+    s += box(0, -18.75, 8, 9.4, 1.1, 6.4)
+    s -= box(0, -16.2, 9, 9, 4.4, 4.4)
+    s -= box(0, -20, 9.6, 6, 5, 3.2)
+    # Finger flat: 0.9 mm web behind the switch pocket, open rear for wiring.
+    s -= box(0, -21.3, 8, 18, 4, 6.4)
     s -= box(19, 0, U - 3.8, 9, 13.2, 7.6)
     return tag(s & disk(R, -1, 25), "Base")
 
@@ -66,15 +77,15 @@ def tray():
 def divider():
     # Groove faces Sense. Close with thin adhesive film before fitting foam.
     s = disk(18.6, 23.8, 26.6)
-    x, y = X + MX, MY
+    x, y = PX, PY
     assert math.hypot(x, y) < 16
-    length = math.hypot(x, y + 16.7)
+    length = math.hypot(x - AX, y - AY)
     slot = (
-        b.Pos(0, -16.7, 0)
-        * b.Rot(Z=math.degrees(math.atan2(y + 16.7, x)))
+        b.Pos(AX, AY, 0)
+        * b.Rot(Z=math.degrees(math.atan2(y - AY, x - AX)))
         * box(length / 2, 0, 23, length, 2, 2.8)
     )
-    s -= slot + disk(1, 23, 25.8, x, y) + disk(1, 23, 27, 0, -16.7)
+    s -= slot + disk(1, 23, 25.8, x, y) + disk(1, 23, 27, AX, AY)
     s -= disk(1.25, 23, 27, 0, 12) + box(0, 16, 23, 1.8, 8, 4)
     return tag(s, "Baffle")
 
@@ -84,8 +95,8 @@ def face():
     s -= box(19, 0, U - 3.8, 9, 13.2, 7.6)
     s += ring(10.5, R, 31.8, TOP)
     s += ring(14.2, 15.0, 26.6, 31.8)
-    s += box(0, -16.9, 26.6, 4, 4.6, 5.2)
-    s -= disk(1, 26, 34, 0, -16.7)
+    s += b.Rot(Z=INLET) * box(16.9, 0, 26.6, 4.6, 4, 5.2)
+    s -= disk(1, 26, 34, AX, AY)
     # Coplanar inlays share the first four 0.2 mm print layers.
     rim = ring(18.6, 19.8, 32.8, TOP)
     s -= rim
@@ -116,15 +127,34 @@ def antenna():
     return tag(b.Pos(Z=5.2) * b.Rot(Z=180 - angle / 2) * arc, "FPC", "#333949")
 
 
-def fit_parts():
+def sense():
+    # Top-side parts use Eagle placement origins, not bounding-box centres.
+    top = 23.2 - MIC_DROP
+    pcb = top - 0.94
+    return [
+        tag(box(X, 0, 7.2, 21.14, 17.78, pcb - 7.2), "Sense_stack", "#198569"),
+        tag(box(X + MX, MY, pcb, 2.65, 3.5, 0.94), "MIC1", "#858580"),
+        tag(box(X - 10.19 + 2.5, 0, pcb, 5, 17.6, 23.2 - pcb), "JA1", "#464744"),
+        tag(box(X - 0.48 + 2.05, 0, pcb, 4.9, 11.41, 23.2 - pcb), "JA2", "#9ca2a7"),
+        tag(
+            box(PX, MY, top, 2.6, 3.5, 23.8 - top)
+            - disk(0.5, top - 1, 24, PX, PY),
+            "Foam",
+            "#333333",
+        ),
+    ]
+
+
+def fit_parts(travel=False):
     return [
         tag(box(0, 0, 1.2, 30, 20, 5), "Cell", "#7791ab"),
         tray(),
-        tag(box(X, 0, 7.2, 21, 17.8, 16), "Sense_stack", "#198569"),
-        tag(box(16, 0, U - 1.6, 2, 9, 3.2), "USB", "#959595"),
-        tag(box(21, 0, U - 3.6, 8, 12.6, 7.2), "Plug", "#444444"),
+        *sense(),
+        tag(box(17.07 - 1, 0, U - 1.6, 2, 9, 3.2), "USB", "#959595"),
+        tag(box(21.07, 0, U - 3.6, 8, 12.6, 7.2), "Plug", "#444444"),
         tag(
-            box(0, -16.1, 9.2, 8.5, 4, 4) + box(0, -20.1, 10.4, 2, 4, 1.6),
+            box(0, -16.3, 9.2, 8.5, 4, 4)
+            + box(0, -18.3 - LEVER / 2, 10.4, 5.2 if travel else 2, LEVER, 1.6),
             "Switch",
             "#404556",
         ),
@@ -139,7 +169,7 @@ def flip(part, z):
 
 @model
 def assembled_b():
-    return b.Compound(children=[shell(), divider(), *face(), *fit_parts()])
+    return b.Compound(children=[shell(), divider(), *face(), *fit_parts(travel=True)])
 
 
 @model
@@ -168,7 +198,7 @@ def beauty_b():
 
 @model
 def exploded_b():
-    cell, pad, board, usb, _, switch, fpc, speaker = fit_parts()
+    cell, pad, *board, usb, _, switch, fpc, speaker = fit_parts()
     return b.Compound(
         children=[
             shell(),
@@ -176,7 +206,7 @@ def exploded_b():
             switch,
             fpc,
             b.Pos(Z=21) * pad,
-            b.Pos(Z=27) * board,
+            *[b.Pos(Z=27) * p for p in board],
             b.Pos(Z=27) * usb,
             b.Pos(Z=33) * divider(),
             b.Pos(Z=40) * speaker,
