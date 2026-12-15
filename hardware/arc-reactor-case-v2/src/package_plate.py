@@ -57,7 +57,9 @@ def package(source):
         mesh = trimesh.util.concatenate(pieces)
         # All face bodies share the same axis, including the ten sectors.
         mesh.apply_translation(
-            [-mesh.bounds.mean(axis=0)[0], -mesh.bounds.mean(axis=0)[1], 0]
+            [0, -46, 0]
+            if name in ("Cover", "Coils", "Core", "Halo")
+            else [-mesh.bounds.mean(axis=0)[0], -mesh.bounds.mean(axis=0)[1], 0]
         )
         mesh.vertices[np.abs(mesh.vertices) < 1e-6] = 0
         path = Path("STL") / (name + ".stl")
