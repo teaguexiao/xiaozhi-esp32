@@ -51,7 +51,7 @@ def package(source):
         for i in (9, 10):
             transform[i] = str(float(transform[i]) + 25)
         item.set("transform", " ".join(transform))
-    assert len(build) == 4 and len(group) == 13 and len(meshes) == 7
+    assert len(build) == 5 and len(group) == 13 and len(meshes) == 8
     Path("STL").mkdir(exist_ok=True)
     for name, pieces in meshes.items():
         mesh = trimesh.util.concatenate(pieces)
