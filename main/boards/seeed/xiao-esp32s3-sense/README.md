@@ -78,6 +78,11 @@ back. Checked against the BFF schematic (JP1):
   loudness without more distortion, bridge the BFF GAIN jumper SJ1 (middle
   pad to GND = 12 dB, no trace to cut) or use a more sensitive speaker in an
   enclosure.
+- `CONFIG_WIFI_LOG_FORWARD` (on by default for this variant) also broadcasts
+  every log line on the local subnet, UDP port 51515, with Wi-Fi names and
+  passwords masked. Watch it without USB using
+  `tools/jarvis-monitor/xiaozhi_monitor.py --wifi`. Anyone on the same LAN can
+  read these logs; turn the option off if that is not acceptable.
 - `CONFIG_SEEED_XIAO_SENSE_SPEAKER_TEST_TONE` plays 1 kHz beeps at volume 70,
   90 and 100 at boot to check the speaker without the server.
 - Volume buttons on GPIO5/6 and the Sense PDM microphone are unchanged. Without

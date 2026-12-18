@@ -8,11 +8,15 @@
 #include <freertos/task.h>
 
 #include "application.h"
+#include "wifi_log_forward.h"
 
 #define TAG "main"
 
 extern "C" void app_main(void)
 {
+    // Mirror logs to the LAN as early as possible (no-op unless enabled)
+    WifiLogForwardStart();
+
     // Initialize NVS flash for WiFi configuration
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
