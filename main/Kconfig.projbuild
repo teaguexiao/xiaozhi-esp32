@@ -1224,6 +1224,33 @@ config USE_AUDIO_DEBUGGER
     help
         Enable audio debugger, send audio data through UDP to the host machine
 
+config WIFI_LOG_FORWARD
+    bool "Forward logs over Wi-Fi (UDP broadcast)"
+    default y if SEEED_XIAO_SENSE_AUDIO_BFF
+    default n
+    help
+        Keep the normal console log output and also send every log line as a
+        UDP broadcast to the local subnet, so logs can be watched without USB
+        (tools/jarvis-monitor/xiaozhi_monitor.py --wifi). Lines logged before
+        Wi-Fi connects are held in a ring buffer (PSRAM when available) and
+        sent once an IP is obtained. Wi-Fi names and passwords are masked in
+        the forwarded copy. Anyone on the same LAN can read the logs.
+
+config WIFI_LOG_FORWARD_PORT
+    int "Wi-Fi log forward UDP port"
+    depends on WIFI_LOG_FORWARD
+    range 1024 65535
+    default 51515
+
+config WIFI_LOG_FORWARD_BUFFER_SIZE
+    int "Wi-Fi log forward ring buffer size (bytes)"
+    depends on WIFI_LOG_FORWARD
+    range 2048 131072
+    default 16384
+    help
+        Holds logs until Wi-Fi is up or while it is down. Allocated from PSRAM;
+        without PSRAM a 4 KB internal buffer is used instead.
+
 menu "WiFi Configuration Method"
     help
         WiFi Configuration Method Selection
